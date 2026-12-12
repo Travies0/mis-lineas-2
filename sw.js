@@ -1,9 +1,10 @@
 // Guarda la app en el teléfono para que abra aunque no haya conexión.
 // Al publicar una versión nueva, cambia VERSION para que los teléfonos la descarguen.
-const VERSION = 'mis-lineas-v5';
+const VERSION = 'mis-lineas-2-v6';
 const SHELL = [
   './',
   'index.html',
+  'laboratorio-voces.html',
   'manifest.webmanifest',
   'css/styles.css',
   'js/app.js',
@@ -31,7 +32,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('mis-lineas-2-') && k !== VERSION).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()));
 });
 
@@ -42,6 +43,7 @@ self.addEventListener('fetch', (event) => {
   const sameOrigin = url.origin === self.location.origin;
   const library = url.hostname === 'cdnjs.cloudflare.com';
   if (!sameOrigin && !library) return;
+  if (sameOrigin && !url.pathname.startsWith(new URL(self.registration.scope).pathname)) return;
   // Primero la red (para recibir mejoras); si no hay conexión, lo guardado.
   event.respondWith(
     fetch(req)
