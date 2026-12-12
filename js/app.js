@@ -828,6 +828,44 @@ function openLineSheet(script, scene, line) {
     noteArea.value = line.note || '';
     body.append(section('Anotación', noteArea));
 
+    // --- Preparación de interpretación externa
+    if (line.kind === 'dialogue') {
+      const fileInput = h('input', { type: 'file', accept: 'audio/*,.wav,.mp3,.m4a,.ogg,.webm', onchange: async (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        if (file.size > 50 * 1024 * 1024) { toast('El audio supera 50 MB.', 'err'); return; }
+        if (line.audio && !window.confirm('¿Reemplazar el audio actual de este parlamento?')) return;
+        const name = uid() + '.' + (file.name.split('.').pop() || 'wav');
+        const old = line.audio;
+        try {
+          await db.putMedia(name, file);
+          line.audio = name;
+          try { await db.putScript(script); } catch (err) { line.audio = old; await db.deleteMedia(name); throw err; }
+          if (old) db.deleteMedia(old).catch(() => {});
+          refresh(); rebuild(); toast('Interpretación guardada.', 'ok');
+        } catch (err) { toast('No se pudo guardar el audio.', 'err'); }
+      } });
+      body.append(section('Interpretación preparada (Chatterbox u otro audio)',
+        h('p', { class: 'hint' }, 'Genera y aprueba el parlamento antes de ensayar. Importa su archivo de audio: sustituirá la voz sintética de esta línea y quedará guardado localmente. El archivo debe corresponder al texto y personaje actuales.'),
+        h('div', { class: 'btn-row' },
+          btn('Copiar parlamento', async () => {
+            try { await navigator.clipboard.writeText(line.text); toast('Parlamento copiado.', 'ok'); }
+            catch (err) { toast('Selecciona y copia el texto manualmente.', 'err'); }
+          }),
+          h('a', { href: 'laboratorio-voces.html', target: '_blank', rel: 'noopener' }, 'Laboratorio de voces')),
+        fileInput,
+        line.audio ? h('div', { class: 'btn-row' },
+          btn('Escuchar audio guardado', () => playMedia(line.audio), { iconName: 'play' }),
+          btn('Quitar audio', async () => {
+            const old = line.audio;
+            if (!old || !window.confirm('¿Quitar la interpretación guardada?')) return;
+            line.audio = null;
+            try { await db.putScript(script); }
+            catch (err) { line.audio = old; toast('No se pudo guardar el cambio.', 'err'); return; }
+            db.deleteMedia(old).catch(() => {}); refresh(); rebuild();
+          })) : null));
+    }
+
     // --- Tu grabación
     if (line.kind === 'dialogue' && recordingSupported()) {
       const row = h('div', { class: 'btn-row' });
