@@ -124,8 +124,18 @@ function defaultVoice(settings, voices) {
 }
 
 /** Elige la voz de un personaje y un pequeño ajuste de tono propio. */
+export function regionalVoices(voices, accent) {
+  const region = v => v.lang.replace('_', '-').toLowerCase();
+  if (accent === 'es') return voices.filter(v => region(v) === 'es-es');
+  if (accent === 'latam') return voices.filter(v => /^es-(?!es$)[a-z]{2,3}$|^es-419$/.test(region(v)));
+  return voices;
+}
+
 export function cast(character, settings) {
-  const voices = spanishVoices();
+  const all = spanishVoices();
+  const regional = regionalVoices(all, character?.accent);
+  const voices = regional.length ? regional : all;
+  if (character?.accent && regional.length) settings = {...settings, defaultVoice: '', locale: character.accent === 'es' ? 'es-ES' : 'es-419'};
   const fallback = defaultVoice(settings, voices);
   if (!character) return { voice: fallback, pitch: 1 };
   const hash = stableHash(character.name);
