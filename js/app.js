@@ -4,7 +4,7 @@ import { h, icon, uid, toast, fmtDate, fmtDuration, saveFile, isIOS } from './ut
 import { db, loadSettings, saveSettings, requestPersistence } from './db.js';
 import { parse, newLine, newScene } from './parser.js';
 import { tokenize, masked, mask } from './matcher.js';
-import { guessGender, spanishVoices, voiceLabel, TONES, detectTone } from './voices.js';
+import { guessGender, spanishVoices, regionalVoices, voiceLabel, TONES, detectTone } from './voices.js';
 import { Reader, Capture, recordingSupported, extensionFor, Listener } from './audio.js';
 import { extractText } from './importer.js';
 import { RehearsalSession, MonologueSession, MONOLOGUE_MODES, isMine, characterOf } from './sessions.js';
@@ -622,6 +622,7 @@ function scriptScreen() {
     content.append(h('p', { class: 'muted' }, 'Interpretas a ' + script.myCharacters.join(', ') + '. ',
       h('button', { class: 'link', type: 'button', onclick: () => openCharacters(script) }, 'Cambiar')));
   }
+  content.append(h('div', { class: 'btn-row' }, btn('Configurar voces y personajes', () => openCharacters(script), { iconName: 'speaker' })));
   content.append(h('h2', { class: 'section-title' }, 'Escenas'));
   const list = h('div', { class: 'cards' });
   script.scenes.forEach((scene) => {
@@ -1035,10 +1036,13 @@ function openVideoComment(script, scene, line) {
 // ---------------------------------------------------------------- Personajes
 
 function openCharacters(script) {
-  openSheet('Personajes', (body, rebuild) => {
+  openSheet('Voces y personajes', (body, rebuild) => {
     const voices = spanishVoices();
     body.append(h('p', { class: 'hint' }, 'Marca quién eres tú. A los demás puedes darles un color, un género y una voz. Con «Automática», a las mujeres les toca una voz femenina y a los hombres una masculina.'));
     for (const c of script.characters) {
+      const available = regionalVoices(voices, c.accent);
+      const lines = script.scenes.flatMap(s => s.lines).filter(l => l.kind === 'dialogue' && l.character === c.name);
+      const prepared = lines.filter(l => l.audio).length;
       const auto = guessGender(c.name);
       const autoLabel = auto ? (auto === 'mujer' ? 'mujer' : 'hombre') : 'sin definir';
       body.append(h('div', { class: 'char-card' },
@@ -1060,7 +1064,12 @@ function openCharacters(script) {
         h('div', { class: 'char-card-fields' },
           field('Color', select(HL_KEYS.map((k) => [k, k[0].toUpperCase() + k.slice(1)]), c.color, (v) => { c.color = v; persist(script, true); render(); rebuild(); })),
           field('Género', select([['', 'Auto: ' + autoLabel], ['mujer', 'Mujer'], ['hombre', 'Hombre'], ['otro', 'Sin definir']], c.gender || '', (v) => { c.gender = v || null; persist(script, true); })),
-          field('Voz', select([['', 'Automática según género']].concat(voices.map((v) => [v.voiceURI, voiceLabel(v)])), c.voice || '', (v) => { c.voice = v || null; persist(script, true); })))));
+          field('Acento preferido', select([['', 'Automático'], ['latam', 'Latinoamericano'], ['es', 'Español de España']], c.accent || '', v => { c.accent = v || null; c.voice = null; persist(script, true); rebuild(); })),
+          field('Voz del navegador', select([['', 'Automática según género']].concat(available.map(v => [v.voiceURI, voiceLabel(v)])), c.voice || '', v => { c.voice = v || null; persist(script, true); })),
+          !available.length ? h('p', { class: 'hint warn' }, 'No hay una voz de este acento instalada. La lectura automática usará otra voz disponible.') : null),
+        h('p', { class: 'hint' }, 'Motor: voz del navegador; los audios preparados tienen prioridad. ' + prepared + ' de ' + lines.length + ' parlamentos con audio guardado.'),
+        h('a', { href: 'laboratorio-voces.html', target: '_blank', rel: 'noopener' }, 'Probar Chatterbox (generación externa)'),
+        h('p', { class: 'hint' }, 'Para usar Chatterbox, importa el audio desde el editor de cada parlamento. No es todavía un motor integrado.')));
     }
     const nameInput = h('input', { type: 'text', placeholder: 'Nombre del personaje' });
     body.append(h('div', { class: 'inline-form' }, nameInput, btn('Añadir', () => {
