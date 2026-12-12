@@ -1,6 +1,6 @@
 // Almacenamiento local: los guiones y las grabaciones se guardan en el propio dispositivo (IndexedDB).
 
-const DB_NAME = 'mis-lineas';
+const DB_NAME = 'mis-lineas-2';
 const DB_VERSION = 1;
 let dbPromise = null;
 
@@ -62,7 +62,7 @@ export function requestPersistence() {
 }
 
 // Ajustes del usuario (preferencias pequeñas: basta con localStorage).
-const SETTINGS_KEY = 'mis-lineas-ajustes';
+const SETTINGS_KEY = 'mis-lineas-2-ajustes';
 
 function defaultLocale() {
   const lang = (navigator.language || 'es-ES');
