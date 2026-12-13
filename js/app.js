@@ -698,6 +698,7 @@ function sceneScreen() {
       }, c.name)))),
     h('div', { class: 'vis-row' }, h('span', { class: 'muted small' }, 'Mis líneas:'),
       segmented(VISIBILITY, vis, (v) => { updateSettings({ visibility: v }); render(); }, 'Cómo se ven tus líneas')),
+    h('div', { class: 'btn-row' }, btn('Preparar voces de la escena', () => prepareVoices(script, scene.lines.filter(l => !isMine(script,l)), 'Preparar compañeros de escena'), {iconName:'speaker'})),
     list,
     h('div', { class: 'btn-row' }, btn('Añadir línea', () => {
       const line = newLine(script.myCharacters[0] || '', '', script.myCharacters[0] ? 'dialogue' : 'direction');
@@ -716,6 +717,42 @@ function sceneScreen() {
     h('nav', { class: 'bottombar' },
       btn('Monólogo', () => monologueChooser(script, scene), { iconName: 'monologue' }),
       btn('Ensayar escena', () => startRehearsal(script, scene, 0), { kind: 'primary', iconName: 'play' })));
+}
+
+// Prepare missing partner audio sequentially; never overwrite existing recordings.
+function prepareVoices(script, lines, title) {
+  let cancelled = false, running = false;
+  openSheet(title, (body) => {
+    const pending = lines.filter(l => l.kind === 'dialogue' && !l.audio && l.text.trim());
+    const status = h('p', {class:'hint', role:'status'}, pending.length + ' parlamentos pendientes. Las grabaciones existentes se conservan.');
+    const start = btn('Generar pendientes con Supertonic', async () => {
+      if (running) return;
+      running=true; cancelled=false; start.disabled=true;
+      let done=0, failed=0;
+      try {
+        const {generateSupertonic}=await import('./supertonic.js');
+        for (const line of pending) {
+          if(cancelled) break;
+          if(line.audio) continue;
+          const text=line.text, name=line.character, character=characterOf(script,name);
+          const spoken=text.replace(/\([^)]*\)|\[[^\]]*\]/g,' ').trim();
+          if(!spoken) continue;
+          try {
+            const result=await generateSupertonic(spoken,{voice:character?.supertonicVoice || ((character?.gender || guessGender(name))==='mujer'?'F1':'M1'),steps:character?.supertonicSteps||8,speed:character?.supertonicSpeed||1,onProgress:s=>{status.textContent=(done+failed+1)+'/'+pending.length+' · '+name+' · '+s;}});
+            if(cancelled) break;
+            if(line.audio || line.text!==text || line.character!==name) continue;
+            const key=uid()+'.wav'; await db.putMedia(key,result.blob);
+            line.audio=key;
+            try{await db.putScript(script);}catch(e){line.audio=null;await db.deleteMedia(key);throw e;}
+            done++;
+          } catch(e){failed++;status.textContent='Error: '+e.message;break;}
+        }
+        status.textContent=done+' guardados; '+failed+' errores. '+(cancelled?'Proceso detenido.':'Proceso terminado.')+' Revisa las interpretaciones antes de ensayar.';
+      }catch(e){status.textContent='Error: '+e.message;}
+      finally{running=false;start.disabled=false;render();}
+    },{kind:'primary'});
+    body.append(h('p',{class:'hint'},'Genera solo los parlamentos sin audio. Se guardan uno a uno; puedes detener el proceso y conservar los ya completados. Escúchalos desde el editor de cada línea.'),status,start,btn('Detener después del parlamento actual',()=>{cancelled=true;status.textContent='Deteniendo…';}));
+  },()=>{cancelled=true;});
 }
 
 function lineRow(script, line, vis) {
@@ -1104,6 +1141,7 @@ function openCharacters(script) {
           field('Voz del navegador', select([['', 'Automática según género']].concat(available.map(v => [v.voiceURI, voiceLabel(v)])), c.voice || '', v => { c.voice = v || null; persist(script, true); })),
           !available.length ? h('p', { class: 'hint warn' }, 'No hay una voz de este acento instalada. La lectura automática usará otra voz disponible.') : null),
         h('p', { class: 'hint' }, 'Motor: voz del navegador; los audios preparados tienen prioridad. ' + prepared + ' de ' + lines.length + ' parlamentos con audio guardado.'),
+        btn('Preparar todos sus parlamentos', () => prepareVoices(script, lines, 'Preparar voz de '+c.name), {iconName:'speaker'}),
         h('a', { href: 'laboratorio-voces.html', target: '_blank', rel: 'noopener' }, 'Probar Supertonic 3 en el laboratorio'),
         h('p', { class: 'hint' }, 'Genera y aprueba el audio Supertonic desde el editor de cada parlamento; si aún no tiene audio guardado, se utilizará la voz del navegador.')));
     }
