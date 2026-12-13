@@ -829,6 +829,39 @@ function openLineSheet(script, scene, line) {
     noteArea.value = line.note || '';
     body.append(section('Anotación', noteArea));
 
+    // --- Generación neuronal local de un parlamento
+    if (line.kind === 'dialogue') {
+      const character = characterOf(script, line.character);
+      const progress = h('p', {class:'hint', role:'status'}, '');
+      const generate = btn('Generar interpretación con Supertonic', async () => {
+        if (generate.disabled) return;
+        if (line.audio && !window.confirm('¿Reemplazar el audio actual si la generación tiene éxito?')) return;
+        generate.disabled = true;
+        const originalText = line.text, originalCharacter = line.character, originalAudio = line.audio;
+        try {
+          const {generateSupertonic} = await import('./supertonic.js');
+          const result = await generateSupertonic(originalText.replace(/\([^)]*\)|\[[^\]]*\]/g,' ').trim(), {voice:character?.supertonicVoice || ((character?.gender || guessGender(line.character)) === 'mujer' ? 'F1' : 'M1'), steps:character?.supertonicSteps || 8, speed:character?.supertonicSpeed || 1, onProgress:s=>{progress.textContent=s;}});
+          if (line.text !== originalText || line.character !== originalCharacter || line.audio !== originalAudio) throw Error('El parlamento cambió durante la generación; vuelve a intentarlo.');
+          const url = URL.createObjectURL(result.blob);
+          const preview = h('audio',{controls:true,src:url});
+          const accept = btn('Aprobar y guardar interpretación', async () => {
+            if (line.text !== originalText || line.character !== originalCharacter || line.audio !== originalAudio) {toast('El parlamento cambió; genera de nuevo.','err');return;}
+            accept.disabled=true;
+            const name=uid()+'.wav';
+            try {
+              await db.putMedia(name,result.blob);
+              line.audio=name;
+              try {await db.putScript(script);} catch(e){line.audio=originalAudio;await db.deleteMedia(name);throw e;}
+              if(originalAudio)db.deleteMedia(originalAudio).catch(()=>{});
+              URL.revokeObjectURL(url);refresh();rebuild();toast('Interpretación aprobada.','ok');
+            }catch(e){accept.disabled=false;toast('No se pudo guardar el audio.','err');}
+          });
+          progress.replaceChildren(h('span',null,'Audio listo: '+result.seconds.toFixed(1)+' s de generación. Escucha antes de aprobar.'),preview,accept,btn('Descartar',()=>{URL.revokeObjectURL(url);progress.replaceChildren();}));
+        }catch(e){progress.textContent='Error: '+e.message;}finally{generate.disabled=false;}
+      });
+      body.append(section('Supertonic 3 · interpretación neuronal local',h('p',{class:'hint'},'Usa el perfil de voz elegido en Voces y personajes. Primera generación: descarga del modelo. No requiere API de pago.'),generate,progress));
+    }
+
     // --- Preparación de interpretación externa
     if (line.kind === 'dialogue') {
       const fileInput = h('input', { type: 'file', accept: 'audio/*,.wav,.mp3,.m4a,.ogg,.webm', onchange: async (e) => {
@@ -1064,6 +1097,9 @@ function openCharacters(script) {
         h('div', { class: 'char-card-fields' },
           field('Color', select(HL_KEYS.map((k) => [k, k[0].toUpperCase() + k.slice(1)]), c.color, (v) => { c.color = v; persist(script, true); render(); rebuild(); })),
           field('Género', select([['', 'Auto: ' + autoLabel], ['mujer', 'Mujer'], ['hombre', 'Hombre'], ['otro', 'Sin definir']], c.gender || '', (v) => { c.gender = v || null; persist(script, true); })),
+          field('Voz Supertonic', select([['','Automática'],...['F1','F2','F3','F4','F5','M1','M2','M3','M4','M5'].map(v=>[v,v])], c.supertonicVoice || '', v=>{c.supertonicVoice=v||null;persist(script,true);})),
+          field('Calidad Supertonic', select([['4','4 pasos'],['8','8 pasos'],['16','16 pasos']], String(c.supertonicSteps||8),v=>{c.supertonicSteps=Number(v);persist(script,true);})),
+          field('Velocidad Supertonic',range(c.supertonicSpeed||1,.7,1.4,.05,v=>{c.supertonicSpeed=v;persist(script,true);})),
           field('Acento preferido', select([['', 'Automático'], ['latam', 'Latinoamericano'], ['es', 'Español de España']], c.accent || '', v => { c.accent = v || null; c.voice = null; persist(script, true); rebuild(); })),
           field('Voz del navegador', select([['', 'Automática según género']].concat(available.map(v => [v.voiceURI, voiceLabel(v)])), c.voice || '', v => { c.voice = v || null; persist(script, true); })),
           !available.length ? h('p', { class: 'hint warn' }, 'No hay una voz de este acento instalada. La lectura automática usará otra voz disponible.') : null),
