@@ -1,6 +1,6 @@
 // Guarda la app en el teléfono para que abra aunque no haya conexión.
 // Al publicar una versión nueva, cambia VERSION para que los teléfonos la descarguen.
-const VERSION = 'mis-lineas-2-v10';
+const VERSION = 'mis-lineas-2-v11';
 const SHELL = [
   './',
   'index.html',
