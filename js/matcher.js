@@ -105,11 +105,11 @@ export function score(matched) {
 /** ¿Ya dijiste la última palabra de tu línea (la "cue")? */
 export function cueReached(expected, heard, matched, strictness) {
   if (!expected.length || !heard.length) return false;
-  const last = expected[expected.length - 1];
-  const saidLast = heard.slice(-3).some((w) => similar(w, last));
-  const s = score(matched);
-  if (saidLast && s >= strictness) return true;
-  return s >= 0.9 && matched[matched.length - 1] === true;
+  const count = Math.min(3, expected.length);
+  const tail = expected.slice(-count);
+  const end = heard.slice(-count);
+  if (end.length !== count || !tail.every((w,i)=>similar(w,end[i]))) return false;
+  return score(matched) >= strictness;
 }
 
 export function firstLetterForm(word) {
