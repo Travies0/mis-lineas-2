@@ -1177,10 +1177,10 @@ function openCharacters(script) {
           field('Acento preferido', select([['', 'Automático'], ['latam', 'Latinoamericano'], ['es', 'Español de España']], c.accent || '', v => { c.accent = v || null; c.voice = null; persist(script, true); rebuild(); })),
           field('Voz del navegador', select([['', 'Automática según género']].concat(available.map(v => [v.voiceURI, voiceLabel(v)])), c.voice || '', v => { c.voice = v || null; persist(script, true); })),
           !available.length ? h('p', { class: 'hint warn' }, 'No hay una voz de este acento instalada. La lectura automática usará otra voz disponible.') : null),
-        h('p', { class: 'hint' }, 'Motor: voz del navegador; los audios preparados tienen prioridad. ' + prepared + ' de ' + lines.length + ' parlamentos con audio guardado.'),
+        h('p', { class: 'hint' }, 'Motor del ensayo: '+(settings().voiceEngine==='native'?'voz convencional':'Supertonic 3 automático')+'; los audios preparados tienen prioridad. ' + prepared + ' de ' + lines.length + ' parlamentos con audio guardado.'),
         btn('Preparar todos sus parlamentos', () => prepareVoices(script, lines, 'Preparar voz de '+c.name), {iconName:'speaker'}),
         h('a', { href: 'laboratorio-voces.html', target: '_blank', rel: 'noopener' }, 'Probar Supertonic 3 en el laboratorio'),
-        h('p', { class: 'hint' }, 'Genera y aprueba el audio Supertonic desde el editor de cada parlamento; si aún no tiene audio guardado, se utilizará la voz del navegador.')));
+        h('p', { class: 'hint' }, 'Supertonic genera automáticamente durante el ensayo. Puedes preparar y aprobar audios antes si deseas controlar la interpretación.')));
     }
     const nameInput = h('input', { type: 'text', placeholder: 'Nombre del personaje' });
     body.append(h('div', { class: 'inline-form' }, nameInput, btn('Añadir', () => {
@@ -1241,6 +1241,7 @@ function openSettings() {
     try { names = new Intl.DisplayNames(['es'], { type: 'language' }); } catch (e) { /* viejo */ }
     body.append(
       section('Lector (los demás personajes)',
+        field('Motor de voz del ensayo', select([['supertonic','Supertonic 3 (neuronal local)'],['native','Voz convencional']], s.voiceEngine || 'supertonic', v=>updateSettings({voiceEngine:v})), 'Las interpretaciones guardadas tienen prioridad. Supertonic genera automáticamente los parlamentos restantes.'),
         h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: s.expressive, onchange: (e) => updateSettings({ expressive: e.target.checked }) }),
           'Lectura expresiva: entonación según la puntuación y las acotaciones'),
         field('Voz del narrador y de personajes sin género', select([['', 'Automática']].concat(voices.map((v) => [v.voiceURI, voiceLabel(v)])), s.defaultVoice, (v) => updateSettings({ defaultVoice: v }))),
