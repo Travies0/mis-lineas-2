@@ -1484,6 +1484,17 @@ function startCard(s) {
 function summaryCard(s) {
   releaseWakeLock();
   const avg = s.averageScore;
+  const stats=s.practiceStats||{};
+  const totals=Object.values(stats).reduce((a,x)=>({manual:a.manual+x.manual,automatic:a.automatic+x.automatic,repeats:a.repeats+x.repeats,skips:a.skips+x.skips}),{manual:0,automatic:0,repeats:0,skips:0});
+  const practice=h('div',{class:'summary-list'},h('h3',null,'Registro de práctica'),
+    h('p',null,'Ayudas solicitadas: '+totals.manual+' · Avisos automáticos: '+totals.automatic),
+    h('p',null,'Repeticiones manuales: '+totals.repeats+' · Avances manuales: '+totals.skips),
+    h('p',{class:'hint'},'Los avisos, repeticiones y avances son indicadores para revisar, no pruebas de olvido. La coincidencia depende del reconocimiento de voz.'));
+  for(const line of s.myLines){
+    const x=stats[line.id];
+    if(!x)continue;
+    practice.append(h('div',{class:'summary-row'},h('div',null,h('strong',null,line.character),h('p',null,line.text),h('small',null,'Ayudas: '+x.manual+' · Avisos: '+x.automatic+' · Repeticiones: '+x.repeats+' · Avances: '+x.skips)),btn('Practicar',()=>{reader.unlock();requestWakeLock();s.startIndex=s.lines.indexOf(line);s.restart();})));
+  }
   const list = h('div', { class: 'summary-list' });
   for (const line of s.myLines) {
     if (s.results[line.id] === undefined) continue;
@@ -1494,8 +1505,9 @@ function summaryCard(s) {
   }
   return h('div', { class: 'r-card' },
     h('h2', { class: 'curtain' }, '¡Telón!'),
-    avg !== null ? h('p', { class: 'strong' }, 'Acertaste el ' + Math.round(avg * 100) + ' % de las palabras') : h('p', null, 'Escena terminada.'),
+    avg !== null ? h('p', { class: 'strong' }, 'Coincidencia del texto reconocido: ' + Math.round(avg * 100) + ' %') : h('p', null, 'Escena terminada.'),
     avg !== null ? list : null,
+    practice,
     h('div', { class: 'btn-row center' },
       btn('Ensayar de nuevo', () => { reader.unlock(); requestWakeLock(); s.restart(); }, { kind: 'primary', iconName: 'redo' }),
       btn('Cerrar', goBack)));
