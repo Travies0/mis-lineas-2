@@ -1,6 +1,6 @@
 // Guarda la app en el teléfono para que abra aunque no haya conexión.
 // Al publicar una versión nueva, cambia VERSION para que los teléfonos la descarguen.
-const VERSION = 'mis-lineas-2-v7';
+const VERSION = 'mis-lineas-2-v8';
 const SHELL = [
   './',
   'index.html',
@@ -14,6 +14,8 @@ const SHELL = [
   'js/matcher.js',
   'js/voices.js',
   'js/audio.js',
+  'js/supertonic.js',
+  'js/vendor/supertonic-helper.js',
   'js/sessions.js',
   'js/importer.js',
   'js/share.js',
