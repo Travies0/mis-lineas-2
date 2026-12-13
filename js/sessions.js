@@ -40,6 +40,7 @@ export class RehearsalSession {
     this.cueTimer = null;
     this.neuralCache = new Map();
     this.hintTimer=null; this.promptText='';
+    this.listenStatus='';
     this.practiceStats={};
     this.useVoice = true;
     this.capture = null;
@@ -238,17 +239,22 @@ export class RehearsalSession {
       this.matched = new Array(expected.length).fill(false);
       if (this.useVoice) {
         this.phase = 'listening';
+        this.listenStatus='Activando micrófono…';
+        this.error='';
         this.schedulePrompt();
         this.update();
         this.listener.start({
           lang: s.locale,
-          onText: (text) => this.evaluate(text, expected, token),
+          onStatus: status=>{if(token===this.token&&this.phase==='listening'){this.listenStatus=status;this.update();}},
+          onText: (text) => {if(token===this.token){this.error='';this.listenStatus='Micrófono activo';this.evaluate(text, expected, token);}},
           onError: (code) => {
             if (token !== this.token) return;
             if (code === 'not-allowed') {
               this.useVoice = false;
               this.error = 'No hay permiso para usar el micrófono. Usamos la pausa con tiempo (puedes darlo en los ajustes del navegador).';
               this.step();
+            } else if (['audio-capture','network','language-not-supported'].includes(code)) {
+              this.listenStatus='Error de reconocimiento: '+code+' · reintentando';this.update();
             } else if (code === 'stopped') {
               this.error = 'El reconocimiento de voz se detuvo. Avanza con el botón «Siguiente».';
               this.update();
