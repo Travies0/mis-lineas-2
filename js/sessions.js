@@ -36,6 +36,7 @@ export class RehearsalSession {
     this.error = '';
     this.token = 0;
     this.timer = null;
+    this.cueTimer = null;
     this.useVoice = true;
     this.capture = null;
   }
@@ -145,6 +146,7 @@ export class RehearsalSession {
 
   step() {
     this.token += 1;
+    clearTimeout(this.cueTimer); this.cueTimer=null;
     const token = this.token;
     clearInterval(this.timer);
     this.timer = null;
@@ -226,14 +228,15 @@ export class RehearsalSession {
     const m = align(expected, heardWords);
     this.matched = m;
     if (cueReached(expected, heardWords, m, this.getSettings().strictness)) {
-      this.listener.stop();
-      this.recordResult();
-      this.phase = 'reading';
-      this.update();
-      setTimeout(() => this.advance(token), 450);
+      clearTimeout(this.cueTimer);
+      this.cueTimer=setTimeout(()=>{
+        if(token!==this.token||this.phase!=='listening')return;
+        this.listener.stop();this.recordResult();this.phase='reading';this.update();this.advance(token);
+      }, Math.max(250,Number(this.getSettings().cueDelay ?? 1.2)*1000));
     } else {
-      this.update();
+      clearTimeout(this.cueTimer);this.cueTimer=null;
     }
+    this.update();
   }
 
   recordResult() {
