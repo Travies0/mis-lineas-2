@@ -1377,6 +1377,7 @@ function openReaderQuick() {
       field('Volumen', range(s.volume, 0, 1, 0.05, (v) => updateSettings({ volume: v }))),
       field('Tono', range(s.pitch, 0.5, 1.6, 0.05, (v) => updateSettings({ pitch: v }))),
       field('Velocidad', range(s.speed, 0.6, 1.6, 0.05, (v) => updateSettings({ speed: v }))),
+      field('Apuntador automático', select([['0','Desactivado'],['5','5 segundos'],['10','10 segundos'],['15','15 segundos'],['20','20 segundos']], String(s.promptDelay||0), v=>{updateSettings({promptDelay:Number(v)}); if(state.session?.phase==='listening')state.session.schedulePrompt();}), 'Muestra hasta tres palabras sin interrumpir el ensayo.'),
       field('Duración de la pausa con tiempo', range(s.timedFactor, 0.5, 2.5, 0.1, (v) => updateSettings({ timedFactor: v }))),
       rangeField('Espera antes de responder', s.cueDelay ?? 1.2, 0.5, 4, 0.1, v=>v.toFixed(1)+' s', v=>updateSettings({cueDelay:v})),
       field('Exigencia', range(s.strictness, 0.3, 0.95, 0.05, (v) => updateSettings({ strictness: v })), 'Más alto: tienes que decir más palabras exactas para que la app siga.'));
