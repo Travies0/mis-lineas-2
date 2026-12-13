@@ -1,6 +1,7 @@
 // Lógica del ensayo de escena y del monólogo (misma lógica que la app de Mac).
 
-import { words, align, score, cueReached, chunks } from './matcher.js';
+import { words, align, score, cueReached, chunks, speakable } from './matcher.js';
+import { guessGender } from './voices.js';
 import { Listener, Capture, recordingSupported } from './audio.js';
 
 export function isMine(script, line) {
@@ -37,8 +38,33 @@ export class RehearsalSession {
     this.token = 0;
     this.timer = null;
     this.cueTimer = null;
+    this.neuralCache = new Map();
     this.useVoice = true;
     this.capture = null;
+  }
+
+  async partnerClip(line, settings) {
+    if (line.audio) { const stored = await this.getClip(line.audio); if (stored) return stored; }
+    if (settings.voiceEngine === 'native') return null;
+    const c=characterOf(this.script,line.character);
+    const text=speakable(line.text);
+    if (!text.trim()) return null;
+    const voice=c?.supertonicVoice || ((c?.gender || guessGender(line.character))==='mujer'?'F1':'M1');
+    const steps=c?.supertonicSteps||8, speed=c?.supertonicSpeed||1;
+    const key=JSON.stringify([text,voice,steps,speed]);
+    if(!this.neuralCache.has(key)){
+      const job=import('./supertonic.js').then(m=>m.generateSupertonic(text,{voice,steps,speed})).then(r=>r.blob);
+      this.neuralCache.set(key,job);
+      job.catch(()=>{if(this.neuralCache.get(key)===job)this.neuralCache.delete(key);});
+    }
+    return this.neuralCache.get(key);
+  }
+
+  prefetchNextPartner() {
+    const s=this.getSettings();
+    if(s.voiceEngine==='native')return;
+    const line=this.lines.slice(this.index+1).find(l=>l.kind==='dialogue'&&!this.isMine(l));
+    if(line)this.partnerClip(line,s).catch(()=>{});
   }
 
   update() { this.onUpdate(this); }
@@ -170,6 +196,7 @@ export class RehearsalSession {
     }
 
     if (this.isMine(line)) {
+      this.prefetchNextPartner();
       const expected = words(line.text);
       this.matched = new Array(expected.length).fill(false);
       if (this.useVoice) {
@@ -208,8 +235,12 @@ export class RehearsalSession {
 
     this.phase = 'reading';
     this.update();
-    Promise.resolve(line.audio ? this.getClip(line.audio) : null).then((clip) => {
+    this.partnerClip(line,s).catch(e=>{
+      if(token===this.token){this.error='Supertonic no pudo generar esta línea; se usará la voz convencional. '+e.message;this.update();}
+      return null;
+    }).then((clip) => {
       if (token !== this.token) return;
+      this.prefetchNextPartner();
       this.reader.say(line.text, {
         id: line.id,
         character: characterOf(this.script, line.character),
