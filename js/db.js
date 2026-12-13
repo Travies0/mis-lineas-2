@@ -74,6 +74,7 @@ export const DEFAULT_SETTINGS = {
   pitch: 1,
   speed: 1,
   defaultVoice: '',
+  voiceEngine: 'supertonic',
   locale: defaultLocale(),
   cueMode: 'voz',          // 'voz' | 'tiempo'
   timedFactor: 1,
