@@ -430,6 +430,22 @@ async function openSharedFile(file) {
       render();
       return;
     }
+    if (data?.format === 'mislineas-audio-script' && data.script && Array.isArray(data.audio)) {
+      const script=refreshIds(data.script);
+      const mapping=new Map(), saved=[];
+      try {
+        for(const item of data.audio){
+          if(typeof item.key!=='string'||typeof item.base64!=='string'||!/^audio\//.test(item.type)) throw Error('Audio inválido');
+          const bytes=Uint8Array.from(atob(item.base64),ch=>ch.charCodeAt(0));
+          const key=uid()+'.'+extensionFor(item.type);
+          await db.putMedia(key,new Blob([bytes],{type:item.type}));saved.push(key);mapping.set(item.key,key);
+        }
+        for(const scene of script.scenes) for(const line of scene.lines) line.audio=mapping.get(line.audio)||null;
+        script.myCharacters=[];script.created=Date.now();
+        await db.putScript(script);
+      }catch(e){for(const key of saved)await db.deleteMedia(key).catch(()=>{});throw e;}
+      state.scripts.push(script);go('script',{scriptId:script.id});toast('Guion con interpretaciones abierto.','ok');return;
+    }
     if (!data || data.format !== 'mislineas-script' || !data.script) throw new Error('formato');
     const script = refreshIds(data.script);
     script.myCharacters = [];
@@ -474,6 +490,26 @@ async function copyText(text, okMessage) {
   }
 }
 
+async function exportAudioScript(script, scenes) {
+  const copy=portableScript(script);const selected=scenes||script.scenes;
+  copy.scenes=copy.scenes.filter(s=>selected.some(x=>x.id===s.id));
+  const audio=[];const seen=new Set();
+  for(const scene of copy.scenes){
+    const original=selected.find(s=>s.id===scene.id);
+    for(const line of scene.lines){
+      const source=original.lines.find(x=>x.id===line.id);
+      if(!source?.audio)continue;
+      const blob=await db.getMedia(source.audio);if(!blob)continue;
+      line.audio=source.audio;
+      if(seen.has(source.audio))continue;seen.add(source.audio);
+      const base64=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result.split(',')[1]);reader.onerror=reject;reader.readAsDataURL(blob);});
+      audio.push({key:source.audio,type:blob.type.startsWith('audio/')?blob.type:'audio/wav',base64});
+    }
+  }
+  const blob=new Blob([JSON.stringify({format:'mislineas-audio-script',version:1,script:copy,audio})],{type:'application/json'});
+  await saveFile(blob,'guion-con-audios.mislineas.json',{preferShare:true,title:script.title});
+}
+
 function openShareSheet(script, scenes = null) {
   const only = scenes && scenes.length < script.scenes.length;
   const title = only ? script.title + ' — ' + scenes[0].title : script.title;
@@ -483,6 +519,7 @@ function openShareSheet(script, scenes = null) {
     body.append(
       h('p', { class: 'strong' }, '«' + title + '»' + (only ? '' : ' · ' + (script.scenes.length === 1 ? '1 escena' : script.scenes.length + ' escenas'))),
       h('p', { class: 'hint' }, 'El enlace lleva el texto, los personajes, resaltados, notas y tonos. No lleva grabaciones ni el personaje que tú elegiste: cada quien elige el suyo al abrirlo.'),
+      btn('Exportar guion con interpretaciones', async () => {try{await exportAudioScript(script,scenes); }catch(e){toast('No se pudo exportar el audio.','err');}}, {iconName:'download'}),
       status, actions);
     makeShareLink(Object.assign({}, script, { title }), scenes || script.scenes).then((link) => {
       const message = 'Ensaya «' + title + '» en Mis líneas. Toca el enlace y elige tu personaje:';
