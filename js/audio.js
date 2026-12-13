@@ -164,7 +164,7 @@ export class Listener {
    * Escucha hasta llamar a stop(). onText recibe todo lo reconocido hasta el momento.
    * onError recibe 'not-allowed' (sin permiso), 'unsupported' o 'stopped'.
    */
-  start({ lang, onText, onError }) {
+  start({ lang, onText, onError, onStatus = ()=>{} }) {
     this.stop();
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) { onError('unsupported'); return; }
@@ -184,8 +184,15 @@ export class Listener {
       rec.maxAlternatives = 1;
       let sessionText = '';
       let gotResult = false;
+      let lastError = '';
+      let watchdog;
+      const current=()=>this.active && s===this.session && this.rec===rec;
+      rec.onstart=()=>{if(current())onStatus('Reconocimiento iniciado; esperando micrófono…');};
+      rec.onaudiostart=()=>{if(current()){clearTimeout(watchdog);onStatus('Micrófono activo');}};
+      rec.onspeechstart=()=>{if(current())onStatus('Voz detectada; esperando transcripción…');};
       rec.onresult = (e) => {
-        if (s !== this.session) return;
+        if (!current()) return;
+        clearTimeout(watchdog);
         gotResult = true;
         let text = '';
         for (let i = 0; i < e.results.length; i++) text += e.results[i][0].transcript + ' ';
@@ -193,28 +200,34 @@ export class Listener {
         onText((accumulated + ' ' + sessionText).trim());
       };
       rec.onerror = (e) => {
-        if (s !== this.session) return;
+        if (!current()) return;
+        lastError=e.error;
+        onStatus('Reconocimiento: '+e.error);
+        if (e.error === 'audio-capture' || e.error === 'network' || e.error === 'language-not-supported') {onError(e.error);}
         if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
           this.active = false;
           onError('not-allowed');
         }
       };
       rec.onend = () => {
-        if (!this.active || s !== this.session) return;
+        clearTimeout(watchdog);
+        if (!current()) return;
         accumulated = (accumulated + ' ' + sessionText).trim();
         emptyRuns = gotResult ? 0 : emptyRuns + 1;
         if (emptyRuns > 25) { this.active = false; onError('stopped'); return; }
-        setTimeout(run, 150);
+        setTimeout(run, lastError==='network'?2000:500);
       };
       try {
+        onStatus('Activando micrófono…');
         rec.start();
+        watchdog=setTimeout(()=>{if(current()){onStatus('Sin señal de inicio; reintentando…');try{rec.abort();}catch(e){}}},8000);
       } catch (err) {
         emptyRuns += 1;
         if (emptyRuns > 25) { this.active = false; onError('stopped'); return; }
         setTimeout(run, 400);
       }
     };
-    run();
+    setTimeout(run,350);
   }
 
   stop() {
