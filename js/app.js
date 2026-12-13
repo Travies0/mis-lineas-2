@@ -879,7 +879,7 @@ function openLineSheet(script, scene, line) {
           refresh(); rebuild(); toast('Interpretación guardada.', 'ok');
         } catch (err) { toast('No se pudo guardar el audio.', 'err'); }
       } });
-      body.append(section('Interpretación preparada (Chatterbox u otro audio)',
+      body.append(section('Importar interpretación de audio',
         h('p', { class: 'hint' }, 'Genera y aprueba el parlamento antes de ensayar. Importa su archivo de audio: sustituirá la voz sintética de esta línea y quedará guardado localmente. El archivo debe corresponder al texto y personaje actuales.'),
         h('div', { class: 'btn-row' },
           btn('Copiar parlamento', async () => {
@@ -1104,8 +1104,8 @@ function openCharacters(script) {
           field('Voz del navegador', select([['', 'Automática según género']].concat(available.map(v => [v.voiceURI, voiceLabel(v)])), c.voice || '', v => { c.voice = v || null; persist(script, true); })),
           !available.length ? h('p', { class: 'hint warn' }, 'No hay una voz de este acento instalada. La lectura automática usará otra voz disponible.') : null),
         h('p', { class: 'hint' }, 'Motor: voz del navegador; los audios preparados tienen prioridad. ' + prepared + ' de ' + lines.length + ' parlamentos con audio guardado.'),
-        h('a', { href: 'laboratorio-voces.html', target: '_blank', rel: 'noopener' }, 'Probar Chatterbox (generación externa)'),
-        h('p', { class: 'hint' }, 'Para usar Chatterbox, importa el audio desde el editor de cada parlamento. No es todavía un motor integrado.')));
+        h('a', { href: 'laboratorio-voces.html', target: '_blank', rel: 'noopener' }, 'Probar Supertonic 3 en el laboratorio'),
+        h('p', { class: 'hint' }, 'Genera y aprueba el audio Supertonic desde el editor de cada parlamento; si aún no tiene audio guardado, se utilizará la voz del navegador.')));
     }
     const nameInput = h('input', { type: 'text', placeholder: 'Nombre del personaje' });
     body.append(h('div', { class: 'inline-form' }, nameInput, btn('Añadir', () => {
