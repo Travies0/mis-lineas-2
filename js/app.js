@@ -1255,7 +1255,8 @@ function openSettings() {
       section('Ensayo',
         field('Idioma de tu voz', select(locales.map((l) => [l, names ? (names.of(l) || l) : l]), s.locale, (v) => updateSettings({ locale: v }))),
         field('Cómo sabe la app que terminaste', select([['voz', 'Escuchar mi voz'], ['tiempo', 'Pausa con tiempo']], s.cueMode, (v) => updateSettings({ cueMode: v }))),
-        field('Duración de la pausa con tiempo', range(s.timedFactor, 0.5, 2.5, 0.1, (v) => updateSettings({ timedFactor: v }))),
+        field('Apuntador automático', select([['0','Desactivado'],['5','5 segundos'],['10','10 segundos'],['15','15 segundos'],['20','20 segundos']],String(s.promptDelay||0),v=>updateSettings({promptDelay:Number(v)})), 'Muestra tres palabras si no cambia el texto reconocido. No interrumpe ni adelanta el ensayo.'),
+      field('Duración de la pausa con tiempo', range(s.timedFactor, 0.5, 2.5, 0.1, (v) => updateSettings({ timedFactor: v }))),
         rangeField('Espera antes de responder', s.cueDelay ?? 1.2, 0.5, 4, 0.1, v=>v.toFixed(1)+' s', v=>updateSettings({cueDelay:v}), 'Pausa tras detectar el final de tu parlamento.'),
         rangeField('Exigencia', s.strictness, 0.3, 0.95, 0.05, (v) => Math.round(v * 100) + ' %', (v) => updateSettings({ strictness: v }),
           'Porcentaje de palabras de tu línea que debes decir, además de las últimas tres en orden, para que la app siga.'),
@@ -1340,6 +1341,8 @@ function rehearsalScreen() {
   const card = h('div', { class: 'r-card-host' });
   const status = h('div', { class: 'r-status', role: 'status', 'aria-live': 'polite' });
   const pauseBtn = iconBtn('pause', 'Pausa', () => s.togglePause(), { class: 'iconbtn big' });
+  const promptBtn=btn('Apuntador',()=>s.showPrompt(),{iconName:'note'});
+  const promptHost=h('div',{class:'hint',role:'status','aria-live':'polite'});
   const loopBtn = h('button', {
     type: 'button', class: 'toggle', 'aria-pressed': String(s.loopLine),
     onclick: () => { s.loopLine = !s.loopLine; loopBtn.setAttribute('aria-pressed', String(s.loopLine)); loopBtn.classList.toggle('on', s.loopLine); },
@@ -1360,8 +1363,8 @@ function rehearsalScreen() {
     h('div', { class: 'r-toolbar' }, visHost, loopBtn),
     stage,
     card,
-    h('footer', { class: 'r-footer' }, status, controls));
-  rehearsalRefs = { lineEls, card, status, pauseBtn, visHost, controls, stage, lastIndex: -1, lastVis: null, lastPhase: null };
+    h('footer', { class: 'r-footer' }, promptHost, status, promptBtn, controls));
+  rehearsalRefs = { lineEls, card, status, pauseBtn, promptBtn, promptHost, visHost, controls, stage, lastIndex: -1, lastVis: null, lastPhase: null };
   setTimeout(() => updateRehearsal(), 0);
   return root;
 }
@@ -1375,6 +1378,7 @@ function openReaderQuick() {
       field('Tono', range(s.pitch, 0.5, 1.6, 0.05, (v) => updateSettings({ pitch: v }))),
       field('Velocidad', range(s.speed, 0.6, 1.6, 0.05, (v) => updateSettings({ speed: v }))),
       field('Duración de la pausa con tiempo', range(s.timedFactor, 0.5, 2.5, 0.1, (v) => updateSettings({ timedFactor: v }))),
+      rangeField('Espera antes de responder', s.cueDelay ?? 1.2, 0.5, 4, 0.1, v=>v.toFixed(1)+' s', v=>updateSettings({cueDelay:v})),
       field('Exigencia', range(s.strictness, 0.3, 0.95, 0.05, (v) => updateSettings({ strictness: v })), 'Más alto: tienes que decir más palabras exactas para que la app siga.'));
   });
 }
@@ -1434,6 +1438,8 @@ function updateRehearsal() {
   r.pauseBtn.replaceChildren(icon(s.phase === 'paused' ? 'play' : 'pause'));
   r.pauseBtn.setAttribute('aria-label', s.phase === 'paused' ? 'Continuar' : 'Pausa');
   const line = s.lines[s.index];
+  r.promptBtn.disabled = !line || !s.isMine(line) || !['listening','waiting'].includes(s.phase);
+  r.promptHost.textContent = s.promptText ? 'Apuntador: '+s.promptText : '';
   let statusNodes;
   if (s.error) {
     statusNodes = [h('span', { class: 'warn' }, s.error)];
