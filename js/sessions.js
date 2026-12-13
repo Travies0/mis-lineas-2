@@ -40,6 +40,7 @@ export class RehearsalSession {
     this.cueTimer = null;
     this.neuralCache = new Map();
     this.hintTimer=null; this.promptText='';
+    this.practiceStats={};
     this.useVoice = true;
     this.capture = null;
   }
@@ -72,13 +73,18 @@ export class RehearsalSession {
     clearTimeout(this.hintTimer); this.hintTimer=null; this.promptText='';
   }
 
-  showPrompt() {
+  practiceEntry(line) {
+    return this.practiceStats[line.id] ||= {manual:0,automatic:0,repeats:0,skips:0};
+  }
+
+  showPrompt(source='manual') {
     const line=this.lines[this.index];
     if(!line || !this.isMine(line) || !['listening','waiting'].includes(this.phase)) return;
     const tokens=tokenize(line.text).filter(t=>t.wordIndex!==null);
     let pos=this.matched.lastIndexOf(true)+1;
     if(pos>=tokens.length) pos=Math.max(0,tokens.length-3);
     this.promptText=tokens.slice(pos,pos+3).map(t=>t.display).join(' ');
+    if(this.promptText)this.practiceEntry(line)[source==='automatic'?'automatic':'manual']++;
     this.update();
   }
 
@@ -87,7 +93,7 @@ export class RehearsalSession {
     const delay=Number(this.getSettings().promptDelay||0);
     if(delay<=0 || this.phase!=='listening') return;
     const token=this.token;
-    this.hintTimer=setTimeout(()=>{if(token===this.token&&this.phase==='listening')this.showPrompt();},delay*1000);
+    this.hintTimer=setTimeout(()=>{if(token===this.token&&this.phase==='listening')this.showPrompt('automatic');},delay*1000);
   }
 
   update() { this.onUpdate(this); }
@@ -106,6 +112,7 @@ export class RehearsalSession {
     this.error = '';
     this.results = {};
     this.matchedByLine = {};
+    this.practiceStats={};
     this.index = this.startIndex;
     this.useVoice = this.cueMode === 'voz';
     if (this.useVoice && !Listener.supported) {
@@ -150,6 +157,8 @@ export class RehearsalSession {
 
   next() {
     if (this.phase === 'ready' || this.phase === 'finished') return;
+    const line=this.lines[this.index];
+    if(line&&this.isMine(line))this.practiceEntry(line).skips++;
     this.recordResult();
     this.cancelCurrent();
     this.index += 1;
@@ -167,6 +176,8 @@ export class RehearsalSession {
 
   repeatLine() {
     if (this.phase === 'ready' || this.phase === 'finished') return;
+    const line=this.lines[this.index];
+    if(line&&this.isMine(line))this.practiceEntry(line).repeats++;
     this.cancelCurrent();
     if (this.phase === 'paused') this.phase = 'reading';
     this.step();
@@ -300,7 +311,7 @@ export class RehearsalSession {
 
   recordResult() {
     const line = this.lines[this.index];
-    if (!line || !this.isMine(line) || !this.matched.length || !this.useVoice) return;
+    if (!line || !this.isMine(line) || !this.matched.length || !this.useVoice || !this.heard.trim()) return;
     this.results[line.id] = score(this.matched);
     this.matchedByLine[line.id] = this.matched.slice();
   }
