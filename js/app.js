@@ -767,7 +767,7 @@ function prepareVoices(script, lines, title) {
       running=true; cancelled=false; start.disabled=true;
       let done=0, failed=0;
       try {
-        const {generateSupertonic}=await import('./supertonic.js');
+        const {generateScoredSpeech}=await import('./supertonic.js');
         for (const line of pending) {
           if(cancelled) break;
           if(line.audio) continue;
@@ -775,7 +775,7 @@ function prepareVoices(script, lines, title) {
           const spoken=text.replace(/\([^)]*\)|\[[^\]]*\]/g,' ').trim();
           if(!spoken) continue;
           try {
-            const result=await generateSupertonic(spoken,{voice:character?.supertonicVoice || ((character?.gender || guessGender(name))==='mujer'?'F1':'M1'),steps:character?.supertonicSteps||8,speed:character?.supertonicSpeed||1,onProgress:s=>{status.textContent=(done+failed+1)+'/'+pending.length+' · '+name+' · '+s;}});
+            const result=await generateScoredSpeech(spoken,{voice:character?.supertonicVoice || ((character?.gender || guessGender(name))==='mujer'?'F1':'M1'),steps:character?.supertonicSteps||8,speed:character?.supertonicSpeed||1,onProgress:s=>{status.textContent=(done+failed+1)+'/'+pending.length+' · '+name+' · '+s;}},line.vocalScore||{});
             if(cancelled) break;
             if(line.audio || line.text!==text || line.character!==name) continue;
             const key=uid()+'.wav'; await db.putMedia(key,result.blob);
@@ -903,6 +903,26 @@ function openLineSheet(script, scene, line) {
     noteArea.value = line.note || '';
     body.append(section('Anotación', noteArea));
 
+    if (line.kind==='dialogue') {
+      const saveScore=(patch)=>{line.vocalScore={...(line.vocalScore||{}),...patch};persist(script,true);refresh();};
+      const score=line.vocalScore||{};
+      const intention=h('textarea',{rows:2,placeholder:'¿Qué quiero conseguir del otro?',oninput:e=>saveScore({intention:e.target.value})});intention.value=score.intention||'';
+      const spoken=line.text.replace(/\([^)]*\)|\[[^\]]*\]/g,' ').trim();
+      const words=spoken.split(/\s+/).filter(Boolean);
+      const breaks=Array.isArray(score.breaks)?score.breaks:[];
+      const boundary=select(words.slice(0,-1).map((w,i)=>[String(i+1),(i+1)+'. '+w+' | '+words[i+1]]),'1',()=>{});
+      const seconds=select([['0.3','0,3 s'],['0.5','0,5 s'],['1','1 s'],['1.5','1,5 s'],['2','2 s'],['3','3 s'],['5','5 s']],'1',()=>{});
+      body.append(section('Partitura vocal',
+        field('Intención dramática',intention,'Indicación para el actor/director; no modifica automáticamente la emoción de Supertonic.'),
+        field('Velocidad del parlamento',select([['','Heredar del personaje'],...Array.from({length:15},(_,i)=>{const n=(.7+i*.05).toFixed(2);return[n,n+'×'];})],score.speed?Number(score.speed).toFixed(2):'',v=>saveScore({speed:v?Number(v):null}))),
+        h('p',{class:'hint'},'Pausas adicionales entre palabras. El texto original permanece intacto. Las grabaciones guardadas conservan su prioridad.'),
+        words.length>1?field('Pausa después de',boundary):null,
+        words.length>1?field('Duración',seconds):null,
+        words.length>1?btn('Añadir pausa',()=>{const after=Number(boundary.value);if(!after)return;saveScore({breaks:[...breaks.filter(b=>b.after!==after),{after,seconds:Number(seconds.value)}].sort((a,b)=>a.after-b.after)});rebuild();}):null,
+        ...breaks.map(b=>h('div',{class:'btn-row'},h('span',null,'Después de '+(words[b.after-1]||'palabra '+b.after)+' · '+b.seconds+' s'),btn('Quitar',()=>{saveScore({breaks:breaks.filter(x=>x.after!==b.after)});rebuild();}))),
+        btn('Restablecer partitura',()=>{saveScore({speed:null,breaks:[],intention:''});rebuild();})));
+    }
+
     // --- Generación neuronal local de un parlamento
     if (line.kind === 'dialogue') {
       const character = characterOf(script, line.character);
@@ -913,8 +933,8 @@ function openLineSheet(script, scene, line) {
         generate.disabled = true;
         const originalText = line.text, originalCharacter = line.character, originalAudio = line.audio;
         try {
-          const {generateSupertonic} = await import('./supertonic.js');
-          const result = await generateSupertonic(originalText.replace(/\([^)]*\)|\[[^\]]*\]/g,' ').trim(), {voice:character?.supertonicVoice || ((character?.gender || guessGender(line.character)) === 'mujer' ? 'F1' : 'M1'), steps:character?.supertonicSteps || 8, speed:character?.supertonicSpeed || 1, onProgress:s=>{progress.textContent=s;}});
+          const {generateScoredSpeech} = await import('./supertonic.js');
+          const result = await generateScoredSpeech(originalText.replace(/\([^)]*\)|\[[^\]]*\]/g,' ').trim(), {voice:character?.supertonicVoice || ((character?.gender || guessGender(line.character)) === 'mujer' ? 'F1' : 'M1'), steps:character?.supertonicSteps || 8, speed:character?.supertonicSpeed || 1, onProgress:s=>{progress.textContent=s;}},line.vocalScore||{});
           if (line.text !== originalText || line.character !== originalCharacter || line.audio !== originalAudio) throw Error('El parlamento cambió durante la generación; vuelve a intentarlo.');
           const url = URL.createObjectURL(result.blob);
           const preview = h('audio',{controls:true,src:url});
