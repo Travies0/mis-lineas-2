@@ -53,9 +53,10 @@ export class RehearsalSession {
     if (!text.trim()) return null;
     const voice=c?.supertonicVoice || ((c?.gender || guessGender(line.character))==='mujer'?'F1':'M1');
     const steps=c?.supertonicSteps||8, speed=c?.supertonicSpeed||1;
-    const key=JSON.stringify([text,voice,steps,speed]);
+    const vocalScore=line.vocalScore||{};
+    const key=JSON.stringify([text,voice,steps,speed,vocalScore.speed,vocalScore.breaks]);
     if(!this.neuralCache.has(key)){
-      const job=import('./supertonic.js').then(m=>m.generateSupertonic(text,{voice,steps,speed})).then(r=>r.blob);
+      const job=import('./supertonic.js').then(m=>m.generateScoredSpeech(text,{voice,steps,speed},vocalScore)).then(r=>r.blob);
       this.neuralCache.set(key,job);
       job.catch(()=>{if(this.neuralCache.get(key)===job)this.neuralCache.delete(key);});
     }
