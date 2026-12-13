@@ -1,6 +1,6 @@
 // Lógica del ensayo de escena y del monólogo (misma lógica que la app de Mac).
 
-import { words, align, score, cueReached, chunks, speakable } from './matcher.js';
+import { words, align, score, cueReached, chunks, speakable, tokenize } from './matcher.js';
 import { guessGender } from './voices.js';
 import { Listener, Capture, recordingSupported } from './audio.js';
 
@@ -39,6 +39,7 @@ export class RehearsalSession {
     this.timer = null;
     this.cueTimer = null;
     this.neuralCache = new Map();
+    this.hintTimer=null; this.promptText='';
     this.useVoice = true;
     this.capture = null;
   }
@@ -65,6 +66,28 @@ export class RehearsalSession {
     if(s.voiceEngine==='native')return;
     const line=this.lines.slice(this.index+1).find(l=>l.kind==='dialogue'&&!this.isMine(l));
     if(line)this.partnerClip(line,s).catch(()=>{});
+  }
+
+  clearPrompt() {
+    clearTimeout(this.hintTimer); this.hintTimer=null; this.promptText='';
+  }
+
+  showPrompt() {
+    const line=this.lines[this.index];
+    if(!line || !this.isMine(line) || !['listening','waiting'].includes(this.phase)) return;
+    const tokens=tokenize(line.text).filter(t=>t.wordIndex!==null);
+    let pos=this.matched.lastIndexOf(true)+1;
+    if(pos>=tokens.length) pos=Math.max(0,tokens.length-3);
+    this.promptText=tokens.slice(pos,pos+3).map(t=>t.display).join(' ');
+    this.update();
+  }
+
+  schedulePrompt() {
+    this.clearPrompt();
+    const delay=Number(this.getSettings().promptDelay||0);
+    if(delay<=0 || this.phase!=='listening') return;
+    const token=this.token;
+    this.hintTimer=setTimeout(()=>{if(token===this.token&&this.phase==='listening')this.showPrompt();},delay*1000);
   }
 
   update() { this.onUpdate(this); }
@@ -163,6 +186,7 @@ export class RehearsalSession {
   }
 
   cancelCurrent() {
+    this.clearPrompt(); clearTimeout(this.cueTimer);
     this.token += 1;
     clearInterval(this.timer);
     this.timer = null;
@@ -171,6 +195,7 @@ export class RehearsalSession {
   }
 
   step() {
+    this.clearPrompt();
     this.token += 1;
     clearTimeout(this.cueTimer); this.cueTimer=null;
     const token = this.token;
@@ -201,6 +226,7 @@ export class RehearsalSession {
       this.matched = new Array(expected.length).fill(false);
       if (this.useVoice) {
         this.phase = 'listening';
+        this.schedulePrompt();
         this.update();
         this.listener.start({
           lang: s.locale,
@@ -254,11 +280,13 @@ export class RehearsalSession {
 
   evaluate(text, expected, token) {
     if (token !== this.token || this.phase !== 'listening') return;
+    if(text!==this.heard) this.schedulePrompt();
     this.heard = text;
     const heardWords = words(text);
     const m = align(expected, heardWords);
     this.matched = m;
     if (cueReached(expected, heardWords, m, this.getSettings().strictness)) {
+      this.clearPrompt();
       clearTimeout(this.cueTimer);
       this.cueTimer=setTimeout(()=>{
         if(token!==this.token||this.phase!=='listening')return;
@@ -285,6 +313,7 @@ export class RehearsalSession {
   }
 
   finish() {
+    this.clearPrompt(); clearTimeout(this.cueTimer);
     this.token += 1;
     this.listener.stop();
     this.saveTake();
