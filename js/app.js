@@ -1465,7 +1465,7 @@ function updateRehearsal() {
   if (s.error) {
     statusNodes = [h('span', { class: 'warn' }, s.error)];
   } else if (s.phase === 'listening') {
-    statusNodes = [h('span', { class: 'mic-dot' }), h('span', { class: 'heard' }, s.heard || 'Te escucho: di tu línea')];
+    statusNodes = [h('span', { class: 'mic-dot' }), h('span', { class: 'heard' }, s.heard || s.listenStatus || 'Te escucho: di tu línea')];
   } else if (s.phase === 'waiting') {
     statusNodes = [h('span', { class: 'comedy' }, 'Tu turno'), h('progress', { max: 1, value: s.timedProgress })];
   } else if (s.phase === 'reading' && line) {
