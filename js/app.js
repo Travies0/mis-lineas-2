@@ -1255,8 +1255,9 @@ function openSettings() {
         field('Idioma de tu voz', select(locales.map((l) => [l, names ? (names.of(l) || l) : l]), s.locale, (v) => updateSettings({ locale: v }))),
         field('Cómo sabe la app que terminaste', select([['voz', 'Escuchar mi voz'], ['tiempo', 'Pausa con tiempo']], s.cueMode, (v) => updateSettings({ cueMode: v }))),
         field('Duración de la pausa con tiempo', range(s.timedFactor, 0.5, 2.5, 0.1, (v) => updateSettings({ timedFactor: v }))),
+        rangeField('Espera antes de responder', s.cueDelay ?? 1.2, 0.5, 4, 0.1, v=>v.toFixed(1)+' s', v=>updateSettings({cueDelay:v}), 'Pausa tras detectar el final de tu parlamento.'),
         rangeField('Exigencia', s.strictness, 0.3, 0.95, 0.05, (v) => Math.round(v * 100) + ' %', (v) => updateSettings({ strictness: v }),
-          'Porcentaje de palabras de tu línea que debes decir, además de la última, para que la app siga.'),
+          'Porcentaje de palabras de tu línea que debes decir, además de las últimas tres en orden, para que la app siga.'),
         h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: s.readDirections, onchange: (e) => updateSettings({ readDirections: e.target.checked }) }),
           'Leer las acotaciones en voz alta')),
       section('Copia de seguridad',
@@ -1456,7 +1457,7 @@ function startCard(s) {
     opts.replaceChildren(
       segmented([['voz', 'Escuchar mi voz'], ['tiempo', 'Pausa con tiempo']], s.cueMode, (v) => { s.cueMode = v; updateSettings({ cueMode: v }); renderOpts(); }, 'Cómo sabe la app que terminaste'),
       h('p', { class: 'hint' }, s.cueMode === 'voz'
-        ? (voice ? 'La app escucha tu voz y, cuando dices la última palabra de tu línea, sigue sola. Lo que dices bien se pone en verde.'
+        ? (voice ? 'La app escucha tu voz y, cuando reconoce el final de tu línea, espera la pausa configurada y sigue sola. Lo que dices bien se pone en verde.'
           : 'Este navegador no reconoce la voz: se usará la pausa con tiempo. Prueba con Chrome o Safari.')
         : 'La app deja una pausa del largo de tu línea y luego sigue. Ajusta la duración en el botón ⚙.'),
       recordingSupported() ? h('label', { class: 'check' },
