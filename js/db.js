@@ -78,6 +78,7 @@ export const DEFAULT_SETTINGS = {
   cueMode: 'voz',          // 'voz' | 'tiempo'
   timedFactor: 1,
   strictness: 0.5,
+  cueDelay: 1.2,
   readDirections: false,
   visibility: 'completo',  // 'completo' | 'primeraLetra' | 'oculto'
   expressive: true,
