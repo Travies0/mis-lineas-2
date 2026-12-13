@@ -80,6 +80,7 @@ export const DEFAULT_SETTINGS = {
   timedFactor: 1,
   strictness: 0.5,
   cueDelay: 1.2,
+  promptDelay: 0,
   readDirections: false,
   visibility: 'completo',  // 'completo' | 'primeraLetra' | 'oculto'
   expressive: true,
